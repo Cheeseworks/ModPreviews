@@ -10,6 +10,9 @@ namespace cw::previews::ui {
         uint8_t m_page = 1;
         uint8_t m_size = 1;
 
+        geode::Button* m_prevBtn = nullptr;
+        geode::Button* m_nextBtn = nullptr;
+
         std::string m_url;
 
         cw::ui::WebSprite* m_currentImage = nullptr;
@@ -18,8 +21,7 @@ namespace cw::previews::ui {
         std::unordered_map<uint8_t, geode::Ref<cw::ui::WebSprite>> m_sprites;
 
     protected:
-        void onPrev(CCObject* sender);
-        void onNext(CCObject* sender);
+        void stepPage(int8_t step);
 
         bool init(uint8_t page, uint8_t size, std::string url);
 

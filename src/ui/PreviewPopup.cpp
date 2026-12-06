@@ -9,6 +9,9 @@
 using namespace geode::prelude;
 using namespace cw::previews;
 
+#define IS_NOT_MIN m_page > 1
+#define IS_NOT_MAX m_page < m_size
+
 bool PreviewPopup::init(uint8_t page, uint8_t size, std::string url) {
     m_page = page;
     m_size = size;
@@ -18,34 +21,37 @@ bool PreviewPopup::init(uint8_t page, uint8_t size, std::string url) {
 
     setTitle("Preview");
 
-    auto prevBtn = CCMenuItemSpriteExtra::create(
-        CCSprite::createWithSpriteFrameName("GJ_arrow_02_001.png"),
-        this,
-        menu_selector(PreviewPopup::onPrev)
+    m_prevBtn = Button::createWithSpriteFrameName(
+        "GJ_arrow_02_001.png",
+        [this](Button* sender) {
+            stepPage(-1);
+        }
     );
-    prevBtn->setID("previous-btn");
-    prevBtn->setPosition({ -20.0f, m_buttonMenu->getContentHeight() / 2.0f });
+    m_prevBtn->setID("previous-btn");
+    m_prevBtn->setVisible(IS_NOT_MIN);
+    m_prevBtn->setZOrder(9);
 
-    auto nextArrow = CCSprite::createWithSpriteFrameName("GJ_arrow_02_001.png");
-    nextArrow->setFlipX(true);
-
-    auto nextBtn = CCMenuItemSpriteExtra::create(
-        nextArrow,
-        this,
-        menu_selector(PreviewPopup::onNext)
+    m_nextBtn = Button::createWithSpriteFrameName(
+        "GJ_arrow_02_001.png",
+        [this](Button* sender) {
+            stepPage(1);
+        }
     );
-    nextBtn->setID("next-btn");
-    nextBtn->setPosition({ m_buttonMenu->getContentWidth() + 20.0f, m_buttonMenu->getContentHeight() / 2.0f });
+    m_nextBtn->setID("next-btn");
+    m_nextBtn->setVisible(IS_NOT_MAX);
+    m_nextBtn->setZOrder(9);
 
-    m_buttonMenu->addChild(prevBtn, 1);
-    m_buttonMenu->addChild(nextBtn, 1);
+    static_cast<CCSprite*>(m_nextBtn->getDisplayNode())->setFlipX(true);
+
+    m_mainLayer->addChildAtPosition(m_prevBtn, Anchor::Left, { -20.0f, 0.0f });
+    m_mainLayer->addChildAtPosition(m_nextBtn, Anchor::Right, { 20.0f, 0.0f });
 
     m_imageCount = Label::create(fmt::format("Image {}/{}", m_page, m_size), "goldFont.fnt");
     m_imageCount->setScale(0.425f);
-    m_imageCount->setAnchorPoint({ 1, 1 });
-    m_imageCount->setAlignment(Label::Alignment::Right);
+    m_imageCount->setAnchorPoint({ 0.5f, 0.0f });
+    m_imageCount->setAlignment(Label::Alignment::Center);
 
-    m_mainLayer->addChildAtPosition(m_imageCount, Anchor::TopRight, { -7.5f, -7.5f }, false);
+    m_mainLayer->addChildAtPosition(m_imageCount, Anchor::Bottom, { 0.0f, 10.0f }, false);
 
     showImage(page);
 
@@ -55,57 +61,46 @@ bool PreviewPopup::init(uint8_t page, uint8_t size, std::string url) {
 void PreviewPopup::showImage(uint8_t page) {
     if (m_currentImage) m_currentImage->removeFromParent();
 
-    std::string previewURL = fmt::format("{}{}.png", m_url, page);
-
     cw::WebSprite* spr;
 
-    if (auto sprite = m_sprites[page]) {
-        spr = sprite;
+    if (auto const it = m_sprites.find(page); it != m_sprites.end()) {
+        spr = it->second;
         onLoad(spr);
     } else {
-        spr = cw::WebSprite::create({ 100.0f, 50.0f });
+        spr = cw::WebSprite::create({ 335.0f, 190.0f });
         m_sprites[page] = spr;
 
-        spr->load(previewURL, [this, spr](cw::WebSprite::LoadResult res) {
+        auto url = fmt::format("{}{}.png", m_url, page);
+
+#ifdef CW_TESTING
+        log::trace("Requesting preview at {}", url);
+#endif
+
+        spr->load(std::move(url), [this, spr](cw::WebSprite::LoadResult res) {
             if (res.isOk()) onLoad(spr);
         });
     };
 
     m_currentImage = spr;
 
-    m_mainLayer->addChild(spr);
+    m_mainLayer->addChildAtPosition(spr, Anchor::Center, { 0.0f, -5.0f });
 }
 
 void PreviewPopup::onLoad(cw::WebSprite* spr) {
     auto maxWidth = 340.0f;
     auto maxHeight = 210.0f;
 
-    auto const originalSize = spr->getContentSize();
-
-    auto scaleX = maxWidth / originalSize.width;
-    auto scaleY = maxHeight / originalSize.height;
-
-    auto scale = std::min(scaleX, scaleY);
-
-    spr->setScale(scale);
-    spr->setPosition(m_mainLayer->getContentSize() / 2.0f);
-    spr->setPositionY(spr->getPositionY() - 10.0f);
-
     auto imageSize = spr->getScaledContentSize() + CCSize{ 6.0f, 6.0f };
+}
+
+void PreviewPopup::stepPage(int8_t step) {
+    if (m_page > 0) m_page += step;
+    m_page = std::min(m_page, m_size);
+
+    m_prevBtn->setVisible(IS_NOT_MIN);
+    m_nextBtn->setVisible(IS_NOT_MAX);
 
     m_imageCount->setText(fmt::format("Image {}/{}", m_page, m_size));
-}
-
-void PreviewPopup::onPrev(CCObject* sender) {
-    m_page--;
-    if (m_page < 1) m_page = m_size;
-
-    showImage(m_page);
-}
-
-void PreviewPopup::onNext(CCObject* sender) {
-    m_page++;
-    if (m_page > m_size) m_page = 1;
 
     showImage(m_page);
 }

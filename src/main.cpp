@@ -7,6 +7,8 @@
 #include <alphalaneous.alphas_geode_utils/Utils.hpp>
 #include <alphalaneous.alphas_geode_utils/ObjectModify.hpp>
 
+#include <ranges>
+
 #include <Geode/Geode.hpp>
 
 #include <Geode/utils/web.hpp>
@@ -16,8 +18,10 @@ using namespace cw::previews;
 
 namespace cw::previews {
     namespace main {
-        static utils::StringSet& forgejo() noexcept {
-            static utils::StringSet inst;
+        static constexpr auto MAX_LIST_WIDTH = 235.0f;
+
+        static StringSet& forgejo() noexcept {
+            static StringSet inst;
             return inst;
         }
     };
@@ -30,7 +34,10 @@ struct RepoData final {
 
 class $nodeModify(PreviewsModPopup, ModPopup) {
     struct Fields final {
-        utils::StringMap<async::TaskHolder<web::WebResponse>> listeners;
+        std::string url;
+        std::string baseUrl;
+
+        StringMap<async::TaskHolder<web::WebResponse>> listeners;
 
         std::unordered_map<uint8_t, Ref<cw::WebSprite>> previewSprites;
         std::map<uint8_t, Ref<Button>> previewButtons;
@@ -39,15 +46,13 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
         std::vector<Ref<cw::WebSprite>> sprites;
 
         CCNode* imagesList = nullptr;
-        CCNode* showAllMenu = nullptr;
+        Button* showAllBtn = nullptr;
 
         bool hasShownImages = false;
         bool isShowingDescription = false;
         bool isShowingABanner = false;
 
         TaskHolder<web::WebResponse> urlTask;
-
-        std::string url;
     };
 
     // as per fod's request, check everything and return to prevent side effects
@@ -62,22 +67,16 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
                 if (!firstNodeOpt.has_value()) return false;
 
                 if (auto url = typeinfo_cast<CCString*>(githubBtn->getUserObject("url"))) {
-                    std::string githubURL = url->getCString();
-                    if (githubURL.empty()) return false;
+                    auto f = m_fields.self();
+
+                    f->url = url->getCString();
+                    if (f->url.empty()) return false;
+
+                    cw::str::toLowerIP(f->url);
                 } else {
                     log::warn("Repository URL is missing");
                     return false;
                 };
-
-                // check if sprites exist ig
-                if (!CCSprite::createWithSpriteFrameName("edit_addCBtn_001.png")) return false;
-
-                CW_IS_GEODE_THEME(auto geodeTheme);
-
-                auto base = geodeTheme ? CircleBaseColor::DarkPurple : CircleBaseColor::Green;
-
-                if (base == CircleBaseColor::DarkPurple && !CCSprite::createWithSpriteFrameName("baseCircle_Medium_DarkPurple.png"_gode)) return false;
-                if (base == CircleBaseColor::Green && !CCSprite::createWithSpriteFrameName("baseCircle_Medium_Green.png"_gode)) return false;
 
 #ifdef CW_TESTING
                 log::debug("Popup is safe to modify, yay!!!");
@@ -117,85 +116,71 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
         f->imagesContainer = CCNode::create();
         f->imagesContainer->setID("images-container"_spr);
         f->imagesContainer->setVisible(false);
-        f->imagesContainer->setContentSize({ 267.5f, 59.0f });
-        f->imagesContainer->setPosition({ 152.5f, 0.0f });
-        f->imagesContainer->setAnchorPoint({ 0.0f, 0.0f });
+        f->imagesContainer->setContentSize({ 267.5f, 60.0f });
+        f->imagesContainer->setAnchorPoint({ 0.5f, 0.0f });
+
+        auto imagesListLayout = cw::layout::createRow(2.5f)
+                                    ->setMainAxisAlignment(MainAxisAlignment::Even)
+                                    ->setMainAxisScaling(AxisScaling::ScaleDown);
 
         f->imagesList = CCNode::create();
-        f->imagesList->setZOrder(1);
-        f->imagesList->setContentSize({ 262.0f, 54.0f });
+        f->imagesList->setID("image-list");
+        f->imagesList->setContentSize({ main::MAX_LIST_WIDTH, f->imagesContainer->getContentHeight() - 5.0f });
         f->imagesList->setAnchorPoint(cw::anchor::center);
-        f->imagesList->ignoreAnchorPointForPosition(false);
+        f->imagesList->setZOrder(1);
+        f->imagesList->setLayout(imagesListLayout);
 
-        f->imagesContainer->addChild(f->imagesList);
-
-        f->showAllMenu = CCNode::create();
-        f->showAllMenu->setContentSize({ 20.0f, 54.0f });
-        f->showAllMenu->setPosition({ f->imagesContainer->getContentWidth() - 2.5f, f->imagesContainer->getContentHeight() / 2.0f });
-        f->showAllMenu->ignoreAnchorPointForPosition(false);
-        f->showAllMenu->setAnchorPoint({ 1.0f, 0.5f });
-        f->showAllMenu->setZOrder(2);
-        f->showAllMenu->setVisible(false);
+        f->imagesContainer->addChildAtPosition(f->imagesList, Anchor::Center, {}, false);
 
         CW_IS_GEODE_THEME(auto geodeTheme);
 
         auto moreSpr = CircleButtonSprite::createWithSpriteFrameName(
             "edit_addCBtn_001.png",
-            0.85f,
+            0.825f,
             (geodeTheme ? CircleBaseColor::DarkPurple : CircleBaseColor::Green)
         );
 
-        auto showAllBtn = Button::createWithNode(moreSpr, [this](auto) { showPopup(1); });
-        showAllBtn->setPosition(f->showAllMenu->getContentSize() / 2.0f);
-        showAllBtn->setScale(0.4f);
+        f->showAllBtn = Button::createWithNode(moreSpr, [this](auto) { showPopup(1); });
+        f->showAllBtn->setID("more-previews-btn");
+        f->showAllBtn->setScale(0.375f);
+        f->showAllBtn->setVisible(false);
 
-        f->showAllMenu->addChild(showAllBtn);
-        f->imagesContainer->addChild(f->showAllMenu);
+        f->imagesContainer->addChildAtPosition(f->showAllBtn, Anchor::Right, { -12.5f, 0.0f }, false);
 
-        f->imagesList->setPosition(f->imagesContainer->getContentSize() / 2.0f);
+        auto bg = NineSlice::create("square02b_001.png");
+        bg->setContentSize(f->imagesContainer->getContentSize());
+        bg->setScaleMultiplier(0.5f);
+        bg->setOpacity(75);
+        bg->setColor({ 0, 0, 0 });
+        bg->setZOrder(-1);
 
-        auto background = NineSlice::create("square02b_001.png");
-        background->setContentSize(f->imagesContainer->getContentSize() / 0.5f);
-        background->setScale(0.5f);
-        background->setOpacity(75);
-        background->setColor({ 0, 0, 0 });
-        background->setPosition(f->imagesContainer->getContentSize() / 2.0f);
+        f->imagesContainer->addChildAtPosition(bg, Anchor::Center, {}, false);
 
-        f->imagesContainer->addChild(background);
-
-        auto url = static_cast<CCString*>(githubBtn->getUserObject("url"));
-
-        std::string sourceURL = url->getCString();
-        if (sourceURL.empty()) return;
-
-        utils::string::toLowerIP(sourceURL);
-
-        getRepoData(sourceURL, [this, sourceURL](Result<RepoData> dataRes) {
+        getRepoData(f->url, [this, f](Result<RepoData> dataRes) {
             if (dataRes.isErr()) {
                 log::error("{}", dataRes.unwrapErr());
                 return;
             };
 
 #ifdef CW_TESTING
-            log::debug("Retrieved repository data for {}", sourceURL);
+            log::debug("Retrieved repository data for {}", f->url);
 #endif
 
             auto data = std::move(dataRes).unwrap();
 
             auto const modJsonUrl = fmt::format("{}/main/mod.json", data.rawURL);
 
-            checkIfMain(modJsonUrl, [this, data](bool main) {
+            checkIfMain(modJsonUrl, [this, f, data](bool main) {
                 std::string mainBranch{ "main" };
                 if (!main) mainBranch = "master";
 
-                auto f = m_fields.self();
-
-                f->url = fmt::format("{}/{}/previews/preview-", data.rawURL, mainBranch);
+                f->baseUrl = fmt::format("{}/{}/previews/preview-", data.rawURL, mainBranch);
 
                 for (uint8_t i = 1; i <= 10; i++) {
-                    auto previewURL = fmt::format("{}{}.png", f->url, i);
+                    auto previewURL = fmt::format("{}{}.png", f->baseUrl, i);
 
                     auto spr = cw::WebSprite::create({ 100.0f, 50.0f });
+                    spr->setID(fmt::format("preview-{}", i));
                     f->sprites.push_back(spr);
 
                     spr->load(previewURL, [this, i, spr](cw::WebSprite::LoadResult res) {
@@ -213,31 +198,31 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
     }
 
     void getRepoData(ZStringView url, Function<void(Result<RepoData>)>&& callback) {
-        auto split = utils::string::split(url, "://");
+        auto split = cw::str::split(url, "://");
         if (split.size() < 2) {
             callback(Err("Invalid HTTPS URL"));
             return;
         };
 
         auto& postURL = split[1];
-        std::string prefixWWW{ "www." };
+        std::string_view prefixWWW{ "www." };
 
         if (postURL.starts_with(prefixWWW)) postURL.erase(0, prefixWWW.size());
 
-        auto splitSlash = utils::string::split(postURL, "/");
+        auto splitSlash = cw::str::splitView(postURL, "/");
         if (splitSlash.size() < 2) {
             callback(Err("Invalid URL"));
             return;
         };
 
-        auto& platformURL = splitSlash[0];
+        std::string platformURL{ splitSlash[0] };
         auto repo = postURL.substr(platformURL.size() + 1);
 
         std::string rawURL;
 
         if (platformURL == "github.com") rawURL = fmt::format("https://raw.githubusercontent.com/{}", repo);
         if (platformURL == "gitlab.com") rawURL = fmt::format("https://gitlab.com/{}/-/raw", repo);
-        if (platformURL == "codeberg.org") rawURL = fmt::format("https://codeberg.org/{}/raw/branch", repo);  // already known, hardcoded for faster fetching
+        if (platformURL == "codeberg.org") rawURL = fmt::format("https://codeberg.org/{}/raw/branch", repo);  // hardcoded for faster fetching
 
         if (auto it = main::forgejo().find(platformURL); it != main::forgejo().end()) rawURL = fmt::format("https://{}/{}/raw/branch", platformURL, repo);
 
@@ -265,7 +250,7 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
                 auto jsonRes = res.json();
                 if (jsonRes.isErr()) return callback(Err(fmt::format("Failed to parse JSON from {}: {}", fullBaseURL, jsonRes.unwrapErr())));
 
-                auto json = std::move(jsonRes).unwrap();
+                auto const json = std::move(jsonRes).unwrap();
 
                 auto versionRes = json["version"].asString();
                 if (versionRes.isErr()) return callback(Err(fmt::format("Failed to get version from {}: {}", fullBaseURL, jsonRes.unwrapErr())));
@@ -276,20 +261,18 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
                 log::trace("Git instance version: {}", version);
 #endif
 
-                if (utils::string::contains(version, "+gitea-")) {
+                if (cw::str::contains(version, "+gitea-")) {
                     auto raw = fmt::format("https://{}/{}/raw/branch", platformURL, repo);
                     log::info("Detected Forgejo instance at {}, using {}", platformURL, raw);
 
                     main::forgejo().insert(std::move(platformURL));
 
-                    return callback(
-                        Ok(
-                            RepoData{
-                                .rawURL = raw,
-                                .repo = repo,
-                            }
-                        )
-                    );
+                    return callback(Ok(
+                        RepoData{
+                            .rawURL = std::move(raw),
+                            .repo = std::move(repo),
+                        }
+                    ));
                 };
 
                 callback(Err(fmt::format("Unsupported platform for URL: {}", fullBaseURL)));
@@ -329,7 +312,7 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
         };
     }
 
-    void listenForDescription(float dt) {
+    void listenForDescription(float) {
         auto f = m_fields.self();
 
         auto description = getChildByIDRecursive("description-container");
@@ -347,7 +330,7 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
         };
     }
 
-    void listenForBanner(float dt) {
+    void listenForBanner(float) {
         auto f = m_fields.self();
 
         if (auto modtoberBanner = getChildByIDRecursive("modtober-banner")) {
@@ -358,21 +341,24 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
         };
     }
 
-    CCSprite* createSprite(CCImage* img) {
-        auto texture = new CCTexture2D();
-        CCSprite* spr = nullptr;
+    std::optional<CCNode*> getRightColumn() {
+        auto f = m_fields.self();
 
-        if (texture->initWithImage(img)) spr = CCSprite::createWithTexture(texture);
-        texture->release();
+        if (auto self = reinterpret_cast<FLAlertLayer*>(this)) {
+            auto firstNodeOpt = alpha::utils::cocos::getChildByClassName(self->m_mainLayer, "cocos2d::CCNode", 0);
+            if (!firstNodeOpt.has_value() || !firstNodeOpt.value()) return std::nullopt;
 
-        return spr;
+            if (auto firstNode = firstNodeOpt.value()->getChildByID("right-column")) return firstNode;
+        };
+
+        return std::nullopt;
     }
 
     bool showImages() {
         auto f = m_fields.self();
 
         if (auto self = reinterpret_cast<FLAlertLayer*>(this)) {
-            auto firstNodeOpt = alpha::utils::cocos::getChildByClassName(self->m_mainLayer, "cocos2d::CCNode", 0);
+            auto firstNodeOpt = getRightColumn();
             if (!firstNodeOpt.has_value() || !firstNodeOpt.value()) {
                 log::error("Mod popup main container node unavailable");
                 return false;
@@ -383,14 +369,13 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
                 return false;
             };
 
-            auto firstNode = firstNodeOpt.value();
-            firstNode->addChild(f->imagesContainer);
+            firstNodeOpt.value()->addChildAtPosition(f->imagesContainer, Anchor::Bottom, {}, false);
 
             schedule(schedule_selector(PreviewsModPopup::listenForDescription));
             schedule(schedule_selector(PreviewsModPopup::listenForBanner));
 
             return true;
-        };
+        }
 
         return false;
     }
@@ -398,8 +383,7 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
     void showPopup(uint8_t page) {
         auto f = m_fields.self();
 
-        auto popup = PreviewPopup::create(page, f->previewSprites.size(), f->url);
-        popup->show();
+        PreviewPopup::create(page, f->previewSprites.size(), f->baseUrl)->show();
     }
 
     void onImageDownloadFinish(uint8_t id, cw::WebSprite* spr) {
@@ -435,33 +419,23 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
 
         f->imagesList->removeAllChildren();
 
-        auto gap = 2.5f;
-        auto totalWidth = 0.0f;
-
         Button* lastButton = nullptr;
 
         for (auto& [k, v] : f->previewButtons) {
-            if (lastButton) {
-                auto pos = lastButton->getPositionX() + lastButton->getContentWidth();
+            f->imagesList->updateLayout();
 
-                if (pos + v->getContentWidth() >= 262.0f) {
-                    f->showAllMenu->setVisible(true);
+            if (lastButton) {
+                if (f->imagesList->getScaledContentWidth() >= main::MAX_LIST_WIDTH) {
+                    f->showAllBtn->setVisible(true);
                     break;
                 };
-
-                v->setPositionX(pos + gap);
             };
 
-            totalWidth += v->getContentWidth() + gap;
             lastButton = v;
 
             f->imagesList->addChild(v);
         };
 
-        totalWidth -= gap;
-
-        f->imagesList->setContentWidth(totalWidth);
-
-        if (f->showAllMenu->isVisible()) f->imagesList->setPositionX((f->imagesContainer->getContentWidth() - f->showAllMenu->getContentWidth()) / 2);
+        f->imagesList->updateLayout();
     }
 };

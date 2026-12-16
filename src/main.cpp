@@ -439,3 +439,7 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
         f->imagesList->updateLayout();
     }
 };
+
+$on_mod(Loaded) {
+    (void)Mod::get()->registerCustomSettingType("kofi", &cw::KofiSettingV3::parse);
+}

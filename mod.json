@@ -8,7 +8,7 @@
     },
     "id": "cheeseworks.modpreviews",
     "name": "Mod Previews",
-    "version": "1.0.4-alpha.2",
+    "version": "1.0.4",
     "developers": [
         "Cheeseworks"
     ],
@@ -25,6 +25,7 @@
         "interface"
     ],
     "dependencies": {
+        "cheeseworks.api": ">=1.0.0",
         "alphalaneous.alphas_geode_utils": ">=1.3.0-beta.1"
     },
     "settings": {

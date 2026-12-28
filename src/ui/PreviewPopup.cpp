@@ -63,10 +63,7 @@ void PreviewPopup::showImage(uint8_t page) {
 
     cw::WebSprite* spr;
 
-    if (auto const it = m_sprites.find(page); it != m_sprites.end()) {
-        spr = it->second;
-        onLoad(spr);
-    } else {
+    if (!m_sprites.contains(page)) {
         spr = cw::WebSprite::create({ 335.0f, 190.0f });
         m_sprites[page] = spr;
 
@@ -76,21 +73,14 @@ void PreviewPopup::showImage(uint8_t page) {
         log::trace("Requesting preview at {}", url);
 #endif
 
-        spr->load(std::move(url), [this, spr](cw::WebSprite::LoadResult res) {
-            if (res.isOk()) onLoad(spr);
+        spr->load(std::move(url), [this, spr](Result<> res) {
+            if (res.isOk()) spr->rescaleContainer();
         });
     };
 
     m_currentImage = spr;
 
     m_mainLayer->addChildAtPosition(spr, Anchor::Center, { 0.0f, -5.0f });
-}
-
-void PreviewPopup::onLoad(cw::WebSprite* spr) {
-    auto maxWidth = 340.0f;
-    auto maxHeight = 210.0f;
-
-    auto imageSize = spr->getScaledContentSize() + CCSize{ 6.0f, 6.0f };
 }
 
 void PreviewPopup::stepPage(int8_t step) {

@@ -18,7 +18,7 @@ using namespace cw::previews;
 
 namespace cw::previews {
     namespace main {
-        static constexpr auto MAX_LIST_WIDTH = 235.0f;
+        static constexpr auto MAX_LIST_WIDTH = 222.0f;
 
         static StringSet& forgejo() noexcept {
             static StringSet inst;
@@ -120,8 +120,8 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
         f->imagesContainer->setAnchorPoint({ 0.5f, 0.0f });
 
         auto imagesListLayout = cw::layout::createRow(2.5f)
-                                    ->setMainAxisAlignment(MainAxisAlignment::Even)
-                                    ->setMainAxisScaling(AxisScaling::ScaleDown);
+                                    ->setMainAxisScaling(AxisScaling::Grow)
+                                    ->setMainAxisAlignment(MainAxisAlignment::Even);
 
         f->imagesList = CCNode::create();
         f->imagesList->setID("image-list");
@@ -183,8 +183,9 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
                     spr->setID(fmt::format("preview-{}", i));
                     f->sprites.push_back(spr);
 
-                    spr->load(previewURL, [this, i, spr](cw::WebSprite::LoadResult res) {
+                    spr->load(previewURL, [this, i, spr](Result<> res) {
                         if (res.isOk()) {
+                            spr->rescaleContainer();
                             onImageDownloadFinish(i, spr);
                         } else {
 #ifdef CW_TESTING
@@ -391,12 +392,13 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
 
         f->previewSprites[id] = spr;
 
-        auto scale = 54.0f / spr->getContentHeight();
+        auto scale = 55.0f / spr->getScaledContentHeight();
         spr->setScale(scale);
 
         auto btn = Button::createWithNode(spr, [this, id](auto) { showPopup(id); });
         btn->ignoreAnchorPointForPosition(true);
-        btn->setScaleMultiplier(1.1f);
+        btn->setScaleMultiplier(1.125f);
+
         f->previewButtons[id] = btn;
 
         if (!f->hasShownImages) {
@@ -419,24 +421,27 @@ class $nodeModify(PreviewsModPopup, ModPopup) {
 
         f->imagesList->removeAllChildren();
 
-        Button* lastButton = nullptr;
-
         for (auto& [k, v] : f->previewButtons) {
+            f->imagesList->addChild(v);
             f->imagesList->updateLayout();
 
-            if (lastButton) {
-                if (f->imagesList->getScaledContentWidth() >= main::MAX_LIST_WIDTH) {
-                    f->showAllBtn->setVisible(true);
-                    break;
-                };
+#ifdef CW_TESTING
+            log::trace("Image list width at img #{}: {}/{}", k, f->imagesList->getScaledContentWidth(), main::MAX_LIST_WIDTH);
+#endif
+
+            if (f->imagesList->getScaledContentWidth() > main::MAX_LIST_WIDTH) {
+                f->showAllBtn->setVisible(true);
+
+                v->removeFromParent();
+                f->imagesList->updateLayout();
+
+#ifdef CW_TESTING
+                log::debug("Image list max width exceeded at img #{}", k);
+#endif
+
+                break;
             };
-
-            lastButton = v;
-
-            f->imagesList->addChild(v);
         };
-
-        f->imagesList->updateLayout();
     }
 };
 
